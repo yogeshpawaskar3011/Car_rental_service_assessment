@@ -21,6 +21,8 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.locks.ReentrantLock;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 /**
@@ -37,6 +39,9 @@ import org.springframework.stereotype.Service;
  */
 @Service
 public class CarRentalService {
+    // INFO for every change (reserve / modify / cancel); failures are logged once, by RestExceptionHandler
+    private static final Logger log = LoggerFactory.getLogger(CarRentalService.class);
+
     private final UserRepository users;
     private final FleetRepository fleet;
     private final BookingRepository bookings;
@@ -72,15 +77,23 @@ public class CarRentalService {
      */
     public Booking reserve(String idempotencyKey, String userId, VehicleType vehicleType, LocalDate fromDate,
                            LocalDate toDate, int dailyMileage) {
-        if (idempotencyKey == null || idempotencyKey.isBlank()) {
-            throw new CarRentalException(ErrorCode.INVALID_REQUEST, "Idempotency key is required");
-        }
+        // Before: if (idempotencyKey == null || idempotencyKey.isBlank()) { throw ... "Idempotency key is required" }
+        requirePresent(idempotencyKey, "Idempotency key");
+        requirePresent(userId, "userId");
+        requirePresent(vehicleType, "vehicleType");
         String request = vehicleType + "|" + fromDate + "|" + toDate + "|" + dailyMileage;
-        IdempotentReservation stored = reservationsByKey.computeIfAbsent(userId + ":" + idempotencyKey,
-            key -> new IdempotentReservation(request, reserve(userId, vehicleType, fromDate, toDate, dailyMileage)));
+        boolean[] firstTime = {false};
+        IdempotentReservation stored = reservationsByKey.computeIfAbsent(userId + ":" + idempotencyKey, key -> {
+            firstTime[0] = true;
+            return new IdempotentReservation(request, reserve(userId, vehicleType, fromDate, toDate, dailyMileage));
+        });
         if (!stored.request().equals(request)) {
             throw new CarRentalException(ErrorCode.IDEMPOTENCY_KEY_REUSED, "Idempotency key " + idempotencyKey
                 + " was already used for a different booking request; use a new key for a new booking");
+        }
+        if (!firstTime[0]) {
+            log.info("Retry with idempotency key {} for user {}: returning existing booking {}", idempotencyKey, userId,
+                stored.booking().getId());
         }
         return stored.booking();
     }
@@ -100,6 +113,8 @@ public class CarRentalService {
             Booking booking = new Booking("BK-" + bookingIds.incrementAndGet(), userId, vehicleType, fromDate, toDate,
                 dailyMileage, amount);
             bookings.save(booking);
+            log.info("Reserved {}: user {}, {} {} to {}, {} miles/day, amount {}", booking.getId(), userId, vehicleType,
+                fromDate, toDate, dailyMileage, amount);
             return booking;
         } finally {
             lock.unlock();
@@ -114,6 +129,7 @@ public class CarRentalService {
      */
     public Booking modify(String bookingId, VehicleType vehicleType, LocalDate fromDate, LocalDate toDate,
                           int dailyMileage) {
+        requirePresent(vehicleType, "vehicleType");
         Booking booking = findBooking(bookingId);
         User user = findUser(booking.getUserId());
         validate(user, fromDate, toDate, dailyMileage);
@@ -128,7 +144,11 @@ public class CarRentalService {
             if (!isAvailable(vehicleType, fromDate, toDate, bookingId)) {
                 throw new CarRentalException(ErrorCode.VEHICLE_UNAVAILABLE, "No " + vehicleType + " available from " + fromDate + " to " + toDate);
             }
+            String before = booking.getVehicleType() + " " + booking.getFromDate() + " to " + booking.getToDate()
+                + ", amount " + booking.getTotalAmount();
             booking.modify(vehicleType, fromDate, toDate, dailyMileage, amount);
+            log.info("Modified {}: {} {} to {}, {} miles/day, amount {} (was {})", bookingId, vehicleType, fromDate, toDate,
+                dailyMileage, amount, before);
             return booking;
         } finally {
             lockOrder.reversed().forEach(ReentrantLock::unlock);
@@ -141,6 +161,12 @@ public class CarRentalService {
      */
     public Booking cancel(String bookingId) {
         Booking booking = findBooking(bookingId);
+        if (booking.isActive()) {
+            log.info("Cancelled {}: user {}, {} {} to {}", bookingId, booking.getUserId(), booking.getVehicleType(),
+                booking.getFromDate(), booking.getToDate());
+        } else {
+            log.info("Cancel of {} ignored: already {}", bookingId, booking.getStatus());
+        }
         booking.cancel();
         return booking;
     }
@@ -150,6 +176,7 @@ public class CarRentalService {
      * Read without locks: it's a quote. Reserve re-checks availability under the lock.
      */
     public List<RentalOption> getOptions(String userId, LocalDate fromDate, LocalDate toDate, int dailyMileage) {
+        requirePresent(userId, "userId");
         User user = findUser(userId);
         validate(user, fromDate, toDate, dailyMileage);
         List<RentalOption> options = new ArrayList<>();
@@ -159,6 +186,7 @@ public class CarRentalService {
             }
         }
         options.sort(Comparator.comparing(RentalOption::totalAmount).thenComparing(RentalOption::vehicleType));
+        log.debug("Options for user {} {} to {}: {}", userId, fromDate, toDate, options);
         return options;
     }
 
@@ -188,6 +216,7 @@ public class CarRentalService {
     }
 
     private Booking findBooking(String bookingId) {
+        requirePresent(bookingId, "bookingId");
         return bookings.findById(bookingId).orElseThrow(() -> new CarRentalException(ErrorCode.BOOKING_NOT_FOUND, "Unknown booking " + bookingId));
     }
 
@@ -196,7 +225,10 @@ public class CarRentalService {
     }
 
     private void validate(User user, LocalDate fromDate, LocalDate toDate, int dailyMileage) {
-        if (fromDate == null || toDate == null || !toDate.isAfter(fromDate)) {
+        requirePresent(fromDate, "fromDate");
+        requirePresent(toDate, "toDate");
+        // Before: if (fromDate == null || toDate == null || !toDate.isAfter(fromDate)) {
+        if (!toDate.isAfter(fromDate)) {
             throw new CarRentalException(ErrorCode.INVALID_REQUEST, "Return date must be after pick-up date");
         }
         if (fromDate.isBefore(LocalDate.now(clock))) {
@@ -207,6 +239,13 @@ public class CarRentalService {
         }
         if (!user.hasValidLicenseOn(toDate)) {
             throw new CarRentalException(ErrorCode.LICENSE_NOT_VALID, "Licence expires before the return date");
+        }
+    }
+
+    /** Missing input is the caller's mistake: 400 INVALID_REQUEST, not a NullPointerException / 500. */
+    private static void requirePresent(Object value, String field) {
+        if (value == null || (value instanceof String text && text.isBlank())) {
+            throw new CarRentalException(ErrorCode.INVALID_REQUEST, field + " is required");
         }
     }
 }

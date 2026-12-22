@@ -2,7 +2,7 @@
 
 Reserve, modify and cancel a car of a given type, and get priced options for all available types.
 Run `CarRentalApplication` (port 8081, users `ravi` and `priya` seeded), `CarRentalDemo` for a walkthrough of every API,
-or `mvn test` (31 tests). Try the API with the curl commands in [Try it](#try-it).
+or `mvn test` (32 tests). Try the API with the curl commands in [Try it](#try-it).
 
 ## How to run
 
@@ -29,7 +29,7 @@ options → reserve → get → modify → cancel, then the error cases.
 - **Postman:** Import → Raw text → paste one command (each is on a single line) → Send.
   For GET you can also just paste the URL into a new request.
 
-**4. Run the tests:** `mvn test` (31 tests: pricing, reserve with concurrency and idempotency, modify / cancel / options).
+**4. Run the tests:** `mvn test` (32 tests: pricing, reserve with concurrency and idempotency, modify / cancel / options).
 In IntelliJ: right-click `src/test/java` → Run 'All Tests'.
 
 **5. Without starting the server** (plain Java, no Spring):
@@ -53,9 +53,12 @@ In IntelliJ: right-click `src/test/java` → Run 'All Tests'.
 | `cancel(bookingId)` | `DELETE /api/carrental/v1/bookings/{id}` | status -> CANCELLED (kept for history); a second cancel is a no-op |
 | `getOptions(userId, from, to, dailyMileage)` | `GET /api/carrental/v1/rental-options?userId=&fromDate=&toDate=&dailyMileage=` | available types with their price for this user, cheapest first |
 
-Errors return HTTP 400 / 404 / 409 / 422 / 500 with a machine-readable `code` (`ErrorCode`), e.g.
+Errors return HTTP 400 / 404 / 405 / 409 / 422 / 500 with a machine-readable `code` (`ErrorCode`), e.g.
 `{"status":409,"code":"VEHICLE_UNAVAILABLE","detail":"No VAN available ..."}`. Responses are DTOs
 (`BookingResponse`, `RentalOptionResponse`), not the models. Security is out of scope (see DESIGN.md A14).
+
+Logging: every reserve / modify / cancel at INFO, every refused request at WARN (one line), 5xx at ERROR with the
+stack trace (see DESIGN.md 6.3).
 
 ## Availability and concurrency
 

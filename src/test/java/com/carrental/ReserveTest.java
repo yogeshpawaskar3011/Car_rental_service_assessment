@@ -167,6 +167,19 @@ class ReserveTest {
         assertEquals(ErrorCode.BOOKING_NOT_FOUND, codeOf(() -> service.cancel("BK-404")));
     }
 
+    @Test
+    void missingRequiredFieldsAreBadRequestsNotServerErrors() {
+        assertEquals(ErrorCode.INVALID_REQUEST, codeOf(() -> service.reserve(key(), null, VehicleType.SEDAN, MARCH_1, MARCH_1.plusDays(2), 0)));
+        assertEquals(ErrorCode.INVALID_REQUEST, codeOf(() -> service.reserve(key(), "ravi", null, MARCH_1, MARCH_1.plusDays(2), 0)));
+        assertEquals(ErrorCode.INVALID_REQUEST, codeOf(() -> service.reserve(key(), "ravi", VehicleType.SEDAN, null, MARCH_1.plusDays(2), 0)));
+        assertEquals(ErrorCode.INVALID_REQUEST, codeOf(() -> service.reserve(key(), "ravi", VehicleType.SEDAN, MARCH_1, null, 0)));
+        assertEquals(ErrorCode.INVALID_REQUEST, codeOf(() -> service.reserve(" ", "ravi", VehicleType.SEDAN, MARCH_1, MARCH_1.plusDays(2), 0)));
+        assertEquals(ErrorCode.INVALID_REQUEST, codeOf(() -> service.getOptions(null, MARCH_1, MARCH_1.plusDays(2), 0)));
+        Booking booking = service.reserve(key(), "ravi", VehicleType.SEDAN, MARCH_1, MARCH_1.plusDays(2), 0);
+        assertEquals(ErrorCode.INVALID_REQUEST, codeOf(() -> service.modify(booking.getId(), null, MARCH_1, MARCH_1.plusDays(3), 0)));
+        assertEquals(ErrorCode.INVALID_REQUEST, codeOf(() -> service.cancel(null)));
+    }
+
     private static ErrorCode codeOf(Runnable action) {
         return assertThrows(CarRentalException.class, action::run).getCode();
     }

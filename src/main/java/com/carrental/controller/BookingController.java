@@ -7,6 +7,8 @@ import com.carrental.controller.dto.ReserveRequest;
 import com.carrental.service.CarRentalService;
 import java.time.LocalDate;
 import java.util.List;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -32,6 +34,10 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/carrental/v1")   // version in the path: a breaking change ships as /v2, old clients keep /v1
 public class BookingController {
+    // INFO: one line when a request arrives (what was asked) and one when it completes (what came back).
+    // Business details are logged by CarRentalService, failures by RestExceptionHandler.
+    private static final Logger log = LoggerFactory.getLogger(BookingController.class);
+
     private final CarRentalService service;
 
     public BookingController(CarRentalService service) {
@@ -46,33 +52,52 @@ public class BookingController {
     public List<RentalOptionResponse> rentalOptions(@RequestParam String userId, @RequestParam LocalDate fromDate,
                                                     @RequestParam LocalDate toDate,
                                                     @RequestParam(defaultValue = "0") int dailyMileage) {
-        return service.getOptions(userId, fromDate, toDate, dailyMileage).stream()
+        log.info("GET rental-options: user {}, {} to {}, {} miles/day", userId, fromDate, toDate, dailyMileage);
+        List<RentalOptionResponse> options = service.getOptions(userId, fromDate, toDate, dailyMileage).stream()
             .map(RentalOptionResponse::from)
             .toList();
+        log.info("GET rental-options: returned {} option(s){}", options.size(),
+            options.isEmpty() ? "" : ", cheapest " + options.getFirst().vehicleType() + " " + options.getFirst().totalAmount());
+        return options;
     }
 
     @PostMapping("/bookings")
     @ResponseStatus(HttpStatus.CREATED)
     public BookingResponse reserve(@RequestHeader("Idempotency-Key") String idempotencyKey,
                                    @RequestBody ReserveRequest request) {
-        return BookingResponse.from(service.reserve(idempotencyKey, request.userId(), request.vehicleType(),
-            request.fromDate(), request.toDate(), request.dailyMileage()));
+        log.info("POST bookings: key {}, user {}, {} {} to {}, {} miles/day", idempotencyKey, request.userId(),
+            request.vehicleType(), request.fromDate(), request.toDate(), request.dailyMileage());
+        BookingResponse booking = BookingResponse.from(service.reserve(idempotencyKey, request.userId(),
+            request.vehicleType(), request.fromDate(), request.toDate(), request.dailyMileage()));
+        log.info("POST bookings: {} {} amount {}", booking.bookingId(), booking.status(), booking.totalAmount());
+        return booking;
     }
 
     @GetMapping("/bookings/{bookingId}")
     public BookingResponse get(@PathVariable String bookingId) {
-        return BookingResponse.from(service.getBooking(bookingId));
+        log.info("GET bookings/{}", bookingId);
+        BookingResponse booking = BookingResponse.from(service.getBooking(bookingId));
+        log.info("GET bookings/{}: {} {} to {}, {}", bookingId, booking.vehicleType(), booking.fromDate(), booking.toDate(),
+            booking.status());
+        return booking;
     }
 
     @PutMapping("/bookings/{bookingId}")
     public BookingResponse modify(@PathVariable String bookingId, @RequestBody ModifyRequest request) {
-        return BookingResponse.from(service.modify(bookingId, request.vehicleType(), request.fromDate(),
-            request.toDate(), request.dailyMileage()));
+        log.info("PUT bookings/{}: {} {} to {}, {} miles/day", bookingId, request.vehicleType(), request.fromDate(),
+            request.toDate(), request.dailyMileage());
+        BookingResponse booking = BookingResponse.from(service.modify(bookingId, request.vehicleType(),
+            request.fromDate(), request.toDate(), request.dailyMileage()));
+        log.info("PUT bookings/{}: amount {}, {}", bookingId, booking.totalAmount(), booking.status());
+        return booking;
     }
 
     // Before: @PostMapping("/bookings/{bookingId}/cancel")  (an action in the URL)
     @DeleteMapping("/bookings/{bookingId}")
     public BookingResponse cancel(@PathVariable String bookingId) {
-        return BookingResponse.from(service.cancel(bookingId));
+        log.info("DELETE bookings/{}", bookingId);
+        BookingResponse booking = BookingResponse.from(service.cancel(bookingId));
+        log.info("DELETE bookings/{}: {}", bookingId, booking.status());
+        return booking;
     }
 }

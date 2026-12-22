@@ -158,19 +158,53 @@ Every error has the same shape (RFC 7807 `ProblemDetail`) with a stable, machine
 
 | Code | HTTP | When |
 |---|---|---|
-| `INVALID_REQUEST` | 400 | return date not after pick-up, past pick-up date, negative mileage, missing `Idempotency-Key`, unknown vehicle type, malformed JSON |
+| `INVALID_REQUEST` | 400 | a required field missing (`userId`, `vehicleType`, dates), return date not after pick-up, past pick-up date, negative mileage, missing `Idempotency-Key`, unknown vehicle type, malformed JSON |
 | `LICENSE_NOT_VALID` | 400 | licence expires before the return date |
 | `USER_NOT_FOUND` | 404 | unknown user id |
 | `BOOKING_NOT_FOUND` | 404 | unknown booking id |
+| `ENDPOINT_NOT_FOUND` | 404 | unknown URL |
+| `METHOD_NOT_ALLOWED` | 405 | HTTP method not supported on that URL (e.g. PATCH) |
 | `VEHICLE_UNAVAILABLE` | 409 | every car of that type is booked for overlapping dates |
 | `BOOKING_CANCELLED` | 409 | modifying a cancelled booking |
 | `IDEMPOTENCY_KEY_REUSED` | 422 | the same `Idempotency-Key` sent with a different body (other dates, type or mileage) |
 | `PRICING_NOT_CONFIGURED` | 500 | a rate row is missing: our configuration problem, not the client's |
+| `INTERNAL_ERROR` | 500 | anything unexpected (a bug): generic message to the client, full stack trace in the log |
 
 4xx = the request is wrong (don't retry unchanged), 5xx = our problem. The status comes from `ErrorCode`, so it is
 decided in one place; `RestExceptionHandler` builds the body.
 
-### 6.3 Flows
+**How it flows:** the service only *throws* `CarRentalException(ErrorCode, message)`; nothing catches it in the
+service or controller. Spring hands any exception a controller throws to `RestExceptionHandler`
+(`@RestControllerAdvice`), which turns it into the response above. Required fields are checked in the service
+(`requirePresent`), so a missing `userId` or `vehicleType` is a 400, never a `NullPointerException` / 500. A final
+catch-all handler turns anything unexpected into 500 `INTERNAL_ERROR` without leaking internals, while Spring's own
+4xx (unknown URL, wrong method, bad media type) keep their status.
+
+### 6.3 Logging
+
+SLF4J (Logback, via Spring Boot); level set in `application.properties` (`logging.level.com.carrental`).
+
+| Where | Level | What |
+|---|---|---|
+| `BookingController` | INFO | every API call: one line when the request arrives (endpoint + key inputs), one when it completes (booking id, status, amount / number of options) |
+| `CarRentalService` | INFO | every change: reserved (id, user, type, dates, mileage, amount), idempotent retry returning an existing booking, modified (new values and what it was before), cancelled / repeated cancel ignored |
+| `CarRentalService` | DEBUG | get-options results |
+| `RestExceptionHandler` | WARN | every refused request (4xx): method, URL, error code, message; one line, no stack trace |
+| `RestExceptionHandler` | ERROR | every 5xx, with the stack trace |
+
+Each failure is logged exactly once (in the handler), not again in the service. Example:
+```
+INFO  BookingController   : POST bookings: key k1, user ravi, VAN 2027-03-01 to 2027-03-05, 0 miles/day
+INFO  CarRentalService    : Reserved BK-1001: user ravi, VAN 2027-03-01 to 2027-03-05, 0 miles/day, amount 96.80
+INFO  BookingController   : POST bookings: BK-1001 RESERVED amount 96.80
+INFO  CarRentalService    : Retry with idempotency key k1 for user ravi: returning existing booking BK-1001
+WARN  RestExceptionHandler: POST /api/carrental/v1/bookings refused: VEHICLE_UNAVAILABLE No VAN available from 2027-03-02 to 2027-03-04
+INFO  CarRentalService    : Modified BK-1001: SEDAN 2027-03-01 to 2027-03-06, 0 miles/day, amount 100.00 (was VAN 2027-03-01 to 2027-03-05, amount 96.80)
+INFO  CarRentalService    : Cancelled BK-1001: user ravi, SEDAN 2027-03-01 to 2027-03-06
+```
+In production: JSON log format with a request / correlation id on every line, shipped to a central log store.
+
+### 6.4 Flows
 
 **Reserve**
 1. Idempotency: `userId:key` already seen → same request: return the stored booking; different request
