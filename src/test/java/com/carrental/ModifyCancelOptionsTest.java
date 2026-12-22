@@ -4,6 +4,7 @@ import com.carrental.enums.BookingStatus;
 import com.carrental.enums.RateKey;
 import com.carrental.enums.VehicleType;
 import com.carrental.exceptions.CarRentalException;
+import com.carrental.exceptions.ErrorCode;
 import com.carrental.models.Booking;
 import com.carrental.models.RentalOption;
 import com.carrental.models.User;
@@ -111,6 +112,28 @@ class ModifyCancelOptionsTest {
         assertEquals(BookingStatus.CANCELLED, booking.getStatus());
         reserve("priya", VehicleType.VAN, MARCH_1, MARCH_1.plusDays(5));
         assertThrows(CarRentalException.class, () -> service.cancel("BK-404"));
+    }
+
+    @Test
+    void cancellingOneBookingMakesThoseDatesBookableAgain() {
+        // fleet has 2 SUVs: book both for 1-6 Mar
+        Booking first = reserve("ravi", VehicleType.SUV, MARCH_1, MARCH_1.plusDays(5));
+        reserve("priya", VehicleType.SUV, MARCH_1, MARCH_1.plusDays(5));
+
+        // a third SUV on overlapping dates is refused
+        CarRentalException soldOut = assertThrows(CarRentalException.class,
+            () -> reserve("priya", VehicleType.SUV, MARCH_1.plusDays(2), MARCH_1.plusDays(4)));
+        assertEquals(ErrorCode.VEHICLE_UNAVAILABLE, soldOut.getCode());
+
+        // cancel one of the two: its car no longer counts
+        service.cancel(first.getId());
+
+        // the same request now succeeds
+        Booking third = reserve("priya", VehicleType.SUV, MARCH_1.plusDays(2), MARCH_1.plusDays(4));
+        assertEquals(BookingStatus.RESERVED, third.getStatus());
+
+        // and the SUVs are full again for those dates
+        assertThrows(CarRentalException.class, () -> reserve("ravi", VehicleType.SUV, MARCH_1.plusDays(2), MARCH_1.plusDays(4)));
     }
 
     // ---------------- get options ----------------
