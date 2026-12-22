@@ -4,6 +4,8 @@ import com.carrental.controller.dto.BookingResponse;
 import com.carrental.controller.dto.ModifyRequest;
 import com.carrental.controller.dto.RentalOptionResponse;
 import com.carrental.controller.dto.ReserveRequest;
+import com.carrental.exceptions.CarRentalException;
+import com.carrental.exceptions.ErrorCode;
 import com.carrental.service.CarRentalService;
 import java.time.LocalDate;
 import java.util.List;
@@ -51,7 +53,7 @@ public class BookingController {
     @GetMapping("/rental-options")
     public List<RentalOptionResponse> rentalOptions(@RequestParam String userId, @RequestParam LocalDate fromDate,
                                                     @RequestParam LocalDate toDate,
-                                                    @RequestParam(defaultValue = "0") int dailyMileage) {
+                                                    @RequestParam int dailyMileage) {
         log.info("GET rental-options: user {}, {} to {}, {} miles/day", userId, fromDate, toDate, dailyMileage);
         List<RentalOptionResponse> options = service.getOptions(userId, fromDate, toDate, dailyMileage).stream()
             .map(RentalOptionResponse::from)
@@ -68,7 +70,7 @@ public class BookingController {
         log.info("POST bookings: key {}, user {}, {} {} to {}, {} miles/day", idempotencyKey, request.userId(),
             request.vehicleType(), request.fromDate(), request.toDate(), request.dailyMileage());
         BookingResponse booking = BookingResponse.from(service.reserve(idempotencyKey, request.userId(),
-            request.vehicleType(), request.fromDate(), request.toDate(), request.dailyMileage()));
+            request.vehicleType(), request.fromDate(), request.toDate(), requireMileage(request.dailyMileage())));
         log.info("POST bookings: {} {} amount {}", booking.bookingId(), booking.status(), booking.totalAmount());
         return booking;
     }
@@ -87,7 +89,7 @@ public class BookingController {
         log.info("PUT bookings/{}: {} {} to {}, {} miles/day", bookingId, request.vehicleType(), request.fromDate(),
             request.toDate(), request.dailyMileage());
         BookingResponse booking = BookingResponse.from(service.modify(bookingId, request.vehicleType(),
-            request.fromDate(), request.toDate(), request.dailyMileage()));
+            request.fromDate(), request.toDate(), requireMileage(request.dailyMileage())));
         log.info("PUT bookings/{}: amount {}, {}", bookingId, booking.totalAmount(), booking.status());
         return booking;
     }
@@ -99,5 +101,13 @@ public class BookingController {
         BookingResponse booking = BookingResponse.from(service.cancel(bookingId));
         log.info("DELETE bookings/{}: {}", bookingId, booking.status());
         return booking;
+    }
+
+    /** Mileage drives the SUV price, so it must be sent (0 is valid; missing is not). */
+    private static int requireMileage(Integer dailyMileage) {
+        if (dailyMileage == null) {
+            throw new CarRentalException(ErrorCode.INVALID_REQUEST, "dailyMileage is required");
+        }
+        return dailyMileage;
     }
 }

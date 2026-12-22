@@ -136,6 +136,18 @@ class ModifyCancelOptionsTest {
         assertThrows(CarRentalException.class, () -> reserve("ravi", VehicleType.SUV, MARCH_1.plusDays(2), MARCH_1.plusDays(4)));
     }
 
+    @Test
+    void cannotCancelOrModifyOnceThePickUpDateHasArrived() {
+        LocalDate today = LocalDate.of(2027, 2, 1);                            // the test clock's date
+        Booking booking = reserve("ravi", VehicleType.SEDAN, today, today.plusDays(3));   // pick-up today
+        CarRentalException cancel = assertThrows(CarRentalException.class, () -> service.cancel(booking.getId()));
+        assertEquals(ErrorCode.BOOKING_ALREADY_STARTED, cancel.getCode());
+        CarRentalException modify = assertThrows(CarRentalException.class,
+            () -> service.modify(booking.getId(), VehicleType.SEDAN, today.plusDays(1), today.plusDays(4), 0));
+        assertEquals(ErrorCode.BOOKING_ALREADY_STARTED, modify.getCode());
+        assertEquals(BookingStatus.RESERVED, booking.getStatus());
+    }
+
     // ---------------- get options ----------------
 
     @Test

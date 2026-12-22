@@ -2,7 +2,7 @@
 
 Reserve, modify and cancel a car of a given type, and get priced options for all available types.
 Run `CarRentalApplication` (port 8081, users `ravi` and `priya` seeded), `CarRentalDemo` for a walkthrough of every API,
-or `mvn test` (32 tests). Try the API with the curl commands in [Try it](#try-it).
+or `mvn test` (34 tests). Try the API with the curl commands in [Try it](#try-it).
 
 ## How to run
 
@@ -19,7 +19,7 @@ The app is ready when the log shows `Started CarRentalApplication`. It runs on *
 
 **2. Check it responds**
 ```bash
-curl "http://localhost:8081/api/carrental/v1/rental-options?userId=ravi&fromDate=2027-03-01&toDate=2027-03-03"
+curl "http://localhost:8081/api/carrental/v1/rental-options?userId=ravi&fromDate=2027-03-01&toDate=2027-03-03&dailyMileage=0"
 ```
 You should get a JSON list of 4 vehicle types with prices.
 
@@ -29,7 +29,7 @@ options → reserve → get → modify → cancel, then the error cases.
 - **Postman:** Import → Raw text → paste one command (each is on a single line) → Send.
   For GET you can also just paste the URL into a new request.
 
-**4. Run the tests:** `mvn test` (32 tests: pricing, reserve with concurrency and idempotency, modify / cancel / options).
+**4. Run the tests:** `mvn test` (34 tests: pricing, reserve with concurrency and idempotency, modify / cancel / options).
 In IntelliJ: right-click `src/test/java` → Run 'All Tests'.
 
 **5. Without starting the server** (plain Java, no Spring):
@@ -188,6 +188,6 @@ curl -X POST "http://localhost:8081/api/carrental/v1/bookings" -H "Content-Type:
 
 **404 `USER_NOT_FOUND`** and **404 `BOOKING_NOT_FOUND`**
 ```bash
-curl "http://localhost:8081/api/carrental/v1/rental-options?userId=nobody&fromDate=2027-03-01&toDate=2027-03-03"
+curl "http://localhost:8081/api/carrental/v1/rental-options?userId=nobody&fromDate=2027-03-01&toDate=2027-03-03&dailyMileage=0"
 curl "http://localhost:8081/api/carrental/v1/bookings/BK-404"
 ```

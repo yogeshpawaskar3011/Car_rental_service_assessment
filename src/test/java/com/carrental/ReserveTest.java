@@ -180,6 +180,14 @@ class ReserveTest {
         assertEquals(ErrorCode.INVALID_REQUEST, codeOf(() -> service.cancel(null)));
     }
 
+    @Test
+    void licenceMustBeValidForTheWholeRental() {
+        users.save(user("newdriver", MARCH_1.plusDays(2), LocalDate.of(2040, 1, 1)));   // licence issued mid-rental
+        assertEquals(ErrorCode.LICENSE_NOT_VALID,
+            codeOf(() -> service.reserve(key(), "newdriver", VehicleType.SEDAN, MARCH_1, MARCH_1.plusDays(5), 0)));
+        service.reserve(key(), "newdriver", VehicleType.SEDAN, MARCH_1.plusDays(2), MARCH_1.plusDays(5), 0);   // from the issue date: ok
+    }
+
     private static ErrorCode codeOf(Runnable action) {
         return assertThrows(CarRentalException.class, action::run).getCode();
     }

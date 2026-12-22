@@ -41,9 +41,9 @@ Java 21, Spring Boot, in-memory repositories behind interfaces.
 | A6 | A car returned on a date can be picked up by someone else **on the same date** (periods touching at the boundary don't overlap). |
 | A7 | **Licence age is measured on the pick-up date.** Exactly 3 years on that date = no surcharge. |
 | A8 | The surcharge is 10% of the **total** booking amount, so it applies **after** the VAN cleaning fee. |
-| A9 | The licence must be valid until the **return date**; the pick-up date can't be in the past. |
+| A9 | The licence must be valid for the **whole rental**: issued on or before the pick-up date and not expiring before the return date. The pick-up date can't be in the past. |
 | A10 | **Modify re-prices at current rates.** The stored amount of an untouched booking never changes. |
-| A11 | Cancelling is allowed any time before pick-up; no cancellation fee (none was specified). |
+| A11 | **Cancel and modify are allowed only before the pick-up date** (409 `BOOKING_ALREADY_STARTED` from that day on); no cancellation fee (none was specified). Repeating a cancel of an already-cancelled booking stays a no-op. |
 | A12 | The user id comes from the caller (in production: the authenticated token, not the request body). |
 | A13 | **A user has exactly one licence (1:1)**, and the user who books is the driver. Licence number, issue date and expiry are stored on `User`; there is no separate `License` entity. If additional drivers, several licences per person or licence verification were needed, `License` would become its own entity linked to a `Driver`. |
 | A14 | **Security is out of scope for the exercise; the caller is trusted.** The `userId` is passed in the request. In production: the user comes from a validated **JWT** (never the body), every endpoint requires authentication, **authorization** checks that a caller only views / modifies / cancels **their own** bookings (403 otherwise), and **rate limiting** at the API gateway returns 429 Too Many Requests. |
@@ -159,13 +159,14 @@ Every error has the same shape (RFC 7807 `ProblemDetail`) with a stable, machine
 | Code | HTTP | When |
 |---|---|---|
 | `INVALID_REQUEST` | 400 | a required field missing (`userId`, `vehicleType`, dates), return date not after pick-up, past pick-up date, negative mileage, missing `Idempotency-Key`, unknown vehicle type, malformed JSON |
-| `LICENSE_NOT_VALID` | 400 | licence expires before the return date |
+| `LICENSE_NOT_VALID` | 400 | licence not valid for the whole rental (issued after pick-up, or expires before return) |
 | `USER_NOT_FOUND` | 404 | unknown user id |
 | `BOOKING_NOT_FOUND` | 404 | unknown booking id |
 | `ENDPOINT_NOT_FOUND` | 404 | unknown URL |
 | `METHOD_NOT_ALLOWED` | 405 | HTTP method not supported on that URL (e.g. PATCH) |
 | `VEHICLE_UNAVAILABLE` | 409 | every car of that type is booked for overlapping dates |
 | `BOOKING_CANCELLED` | 409 | modifying a cancelled booking |
+| `BOOKING_ALREADY_STARTED` | 409 | modifying or cancelling once the pick-up date has arrived (A11) |
 | `IDEMPOTENCY_KEY_REUSED` | 422 | the same `Idempotency-Key` sent with a different body (other dates, type or mileage) |
 | `PRICING_NOT_CONFIGURED` | 500 | a rate row is missing: our configuration problem, not the client's |
 | `INTERNAL_ERROR` | 500 | anything unexpected (a bug): generic message to the client, full stack trace in the log |

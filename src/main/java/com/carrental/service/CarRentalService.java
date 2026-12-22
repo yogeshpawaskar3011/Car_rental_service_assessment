@@ -131,6 +131,7 @@ public class CarRentalService {
                           int dailyMileage) {
         requirePresent(vehicleType, "vehicleType");
         Booking booking = findBooking(bookingId);
+        requireNotStarted(booking);
         User user = findUser(booking.getUserId());
         validate(user, fromDate, toDate, dailyMileage);
         BigDecimal amount = priceCalculator.totalAmount(vehicleType, fromDate, toDate, dailyMileage, user);
@@ -162,6 +163,7 @@ public class CarRentalService {
     public Booking cancel(String bookingId) {
         Booking booking = findBooking(bookingId);
         if (booking.isActive()) {
+            requireNotStarted(booking);   // a repeated cancel of a cancelled booking stays a no-op
             log.info("Cancelled {}: user {}, {} {} to {}", bookingId, booking.getUserId(), booking.getVehicleType(),
                 booking.getFromDate(), booking.getToDate());
         } else {
@@ -237,8 +239,17 @@ public class CarRentalService {
         if (dailyMileage < 0) {
             throw new CarRentalException(ErrorCode.INVALID_REQUEST, "Daily mileage can't be negative");
         }
-        if (!user.hasValidLicenseOn(toDate)) {
-            throw new CarRentalException(ErrorCode.LICENSE_NOT_VALID, "Licence expires before the return date");
+        if (!user.hasValidLicenseFor(fromDate, toDate)) {
+            throw new CarRentalException(ErrorCode.LICENSE_NOT_VALID,
+                "Licence must be valid from the pick-up date to the return date");
+        }
+    }
+
+    /** Modify and cancel are only allowed before the pick-up date (A11). */
+    private void requireNotStarted(Booking booking) {
+        if (!LocalDate.now(clock).isBefore(booking.getFromDate())) {
+            throw new CarRentalException(ErrorCode.BOOKING_ALREADY_STARTED,
+                "Booking " + booking.getId() + " started on " + booking.getFromDate() + " and can no longer be changed");
         }
     }
 

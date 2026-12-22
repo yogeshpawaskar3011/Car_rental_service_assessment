@@ -11,7 +11,8 @@ public record User(String id, String name, String email, String address, LocalDa
         return Period.between(licenseIssueDate, date).getYears();
     }
 
-    public boolean hasValidLicenseOn(LocalDate date) {
-        return !date.isAfter(licenseExpiryDate);
+    /** Licensed for the whole rental: issued on or before pick-up, not expiring before the return date. */
+    public boolean hasValidLicenseFor(LocalDate fromDate, LocalDate toDate) {
+        return !licenseIssueDate.isAfter(fromDate) && !toDate.isAfter(licenseExpiryDate);
     }
 }
