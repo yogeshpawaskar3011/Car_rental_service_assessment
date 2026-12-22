@@ -17,7 +17,6 @@ public class Booking {
     private final String id;
     private final String userId;
     private VehicleType vehicleType;
-    // Before: private Trip trip;
     private LocalDate fromDate;     // pick-up date
     private LocalDate toDate;       // return date (not charged)
     private int dailyMileage;
@@ -53,7 +52,6 @@ public class Booking {
 
     /** Cancelling twice is fine (a retried request): the second call changes nothing. */
     public synchronized void cancel() {
-        // Before: requireReserved(); (a second cancel threw an error)
         status = BookingStatus.CANCELLED;
     }
 

@@ -26,7 +26,6 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
 public class RestExceptionHandler {
     private static final Logger log = LoggerFactory.getLogger(RestExceptionHandler.class);
 
-    // Before: every CarRentalException became a 409 Conflict without a code
     @ExceptionHandler(CarRentalException.class)
     public ProblemDetail rentalFailed(CarRentalException error, HttpServletRequest request) {
         if (error.getCode().httpStatus() >= 500) {

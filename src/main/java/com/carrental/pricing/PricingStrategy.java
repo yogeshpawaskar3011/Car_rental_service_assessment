@@ -11,6 +11,5 @@ public interface PricingStrategy {
 
     VehicleType vehicleType();
 
-    // Before: BigDecimal price(Trip trip);
     BigDecimal price(int days, int dailyMileage);
 }

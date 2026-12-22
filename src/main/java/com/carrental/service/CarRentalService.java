@@ -49,7 +49,6 @@ public class CarRentalService {
     private final Clock clock;
     private final Map<VehicleType, ReentrantLock> locks = new EnumMap<>(VehicleType.class);
     private final AtomicLong bookingIds = new AtomicLong(1000);
-    // Before: private final Map<String, Booking> bookingsByRequest  (stored only the booking, not what was asked)
     private final Map<String, IdempotentReservation> reservationsByKey = new ConcurrentHashMap<>();   // "userId:key"
 
     /** What the first request with a key asked for, and the booking it produced. */
@@ -77,7 +76,6 @@ public class CarRentalService {
      */
     public Booking reserve(String idempotencyKey, String userId, VehicleType vehicleType, LocalDate fromDate,
                            LocalDate toDate, int dailyMileage) {
-        // Before: if (idempotencyKey == null || idempotencyKey.isBlank()) { throw ... "Idempotency key is required" }
         requirePresent(idempotencyKey, "Idempotency key");
         requirePresent(userId, "userId");
         requirePresent(vehicleType, "vehicleType");
@@ -229,7 +227,6 @@ public class CarRentalService {
     private void validate(User user, LocalDate fromDate, LocalDate toDate, int dailyMileage) {
         requirePresent(fromDate, "fromDate");
         requirePresent(toDate, "toDate");
-        // Before: if (fromDate == null || toDate == null || !toDate.isAfter(fromDate)) {
         if (!toDate.isAfter(fromDate)) {
             throw new CarRentalException(ErrorCode.INVALID_REQUEST, "Return date must be after pick-up date");
         }

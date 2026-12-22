@@ -46,10 +46,8 @@ public class BookingController {
         this.service = service;
     }
 
-    // Before: request records were nested here and the Booking model was returned directly
     // public record ReserveRequest(...) {}   public record ModifyRequest(...) {}
 
-    // Before: @GetMapping("/options")
     @GetMapping("/rental-options")
     public List<RentalOptionResponse> rentalOptions(@RequestParam String userId, @RequestParam LocalDate fromDate,
                                                     @RequestParam LocalDate toDate,
@@ -94,7 +92,6 @@ public class BookingController {
         return booking;
     }
 
-    // Before: @PostMapping("/bookings/{bookingId}/cancel")  (an action in the URL)
     @DeleteMapping("/bookings/{bookingId}")
     public BookingResponse cancel(@PathVariable String bookingId) {
         log.info("DELETE bookings/{}", bookingId);
