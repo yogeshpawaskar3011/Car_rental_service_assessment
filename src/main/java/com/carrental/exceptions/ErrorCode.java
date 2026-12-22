@@ -1,0 +1,26 @@
+package com.carrental.exceptions;
+
+/**
+ * Stable, machine-readable error codes: clients branch on the code, the message is for humans and may change.
+ * The HTTP status lives with the code so it is decided in one place.
+ */
+public enum ErrorCode {
+    INVALID_REQUEST(400),          // bad dates, negative mileage, missing idempotency key
+    LICENSE_NOT_VALID(400),        // licence expires before the return date
+    USER_NOT_FOUND(404),
+    BOOKING_NOT_FOUND(404),
+    VEHICLE_UNAVAILABLE(409),      // every car of the type is booked for those dates
+    BOOKING_CANCELLED(409),        // can't modify a cancelled booking
+    IDEMPOTENCY_KEY_REUSED(422),   // same Idempotency-Key sent with a different request body
+    PRICING_NOT_CONFIGURED(500);   // a rate is missing: our problem, not the client's
+
+    private final int httpStatus;
+
+    ErrorCode(int httpStatus) {
+        this.httpStatus = httpStatus;
+    }
+
+    public int httpStatus() {
+        return httpStatus;
+    }
+}
