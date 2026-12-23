@@ -78,7 +78,7 @@ Java 21, Spring Boot, in-memory repositories behind interfaces.
 | Entity | Fields | Notes |
 |---|---|---|
 | `User` | id, name, email, address, dateOfBirth, licenseNumber, **licenseIssueDate**, licenseExpiryDate | `yearsLicensedOn(date)`, `hasValidLicenseOn(date)` |
-| `Booking` | id, userId, vehicleType, **fromDate, toDate, dailyMileage**, totalAmount, status | `modify(...)`, `cancel()`, `isActive()`, `overlaps(from, to)`; methods `synchronized` |
+| `Booking` | id, userId, vehicleType, **fromDate, toDate, dailyMileage**, totalAmount, status, **createdAt, updatedAt** (audit) | `modify(...)`, `cancel()`, `isActive()`, `overlaps(from, to)`; methods `synchronized` |
 | `Fleet` | vehicleType, totalCount | how many cars of a category exist; never changes on booking |
 | Rate (row) | vehicleType (or ALL), rateKey, value | stored through `RateRepository` |
 
@@ -147,6 +147,7 @@ Same, driver licensed 2 years: $110 · $133.10 · $165 · $357.50.
 | Cancel | `cancel(bookingId)` | `DELETE /api/carrental/v1/bookings/{id}` | 200 + `BookingResponse` (status CANCELLED); repeating it returns 200 again | 404 booking |
 | Get options | `getOptions(userId, from, to, dailyMileage)` | `GET /api/carrental/v1/rental-options?userId=&fromDate=&toDate=&dailyMileage=` | 200 + list of `RentalOptionResponse`, cheapest first | 400 invalid input, 404 user |
 | (lookup) | `getBooking(bookingId)` | `GET /api/carrental/v1/bookings/{id}` | 200 + `BookingResponse` | 404 booking |
+| (list) | `getBookings(userId)` | `GET /api/carrental/v1/bookings` (optional `?userId=`) | 200 + list of `BookingResponse`, newest first | — |
 
 ### 6.2 Errors
 
@@ -223,6 +224,26 @@ In production: JSON log format with a request / correlation id on every line, sh
 **Get options**: validate → for each category that is available for the period → price → sort by amount, then category.
 
 ---
+
+### 6.5 Frontend (React)
+
+A thin client in `frontend/` (React 18 + Vite, plain `fetch`):
+
+| Component | Does | API |
+|---|---|---|
+| `SearchForm` | user, pick-up / return date, daily mileage | `GET /rental-options` |
+| `OptionsTable` | available cars with totals, cheapest first; **Reserve** per row | `POST /bookings` |
+| `BookingDetails` | the selected booking; **Modify** (car, dates, mileage) and **Cancel** | `PUT` / `DELETE /bookings/{id}` |
+| `BookingsTable` | every booking with its current status; click a row to open it | `GET /bookings` |
+
+- **No business rules in the UI:** prices, availability and validation come from the backend; the UI shows the
+  API's error `detail`.
+- **Always current:** the bookings table reloads after every reserve / modify / cancel and polls every 5 seconds,
+  so a cancel (or a change made elsewhere) shows without a page refresh. The selected booking is read from that
+  list, so its details update too. (Polling keeps it simple; server-sent events or WebSockets would push changes.)
+- **Idempotency:** one `Idempotency-Key` per booking intent (same search + same car); clicking Reserve twice
+  returns the same booking, and a new search starts new keys. A ref guard blocks a double-click.
+- `api.js` is the only file that knows URLs. The dev server proxies `/api` to the backend (one origin, no CORS).
 
 ## 7. Concurrency
 

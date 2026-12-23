@@ -2,7 +2,7 @@
 
 Reserve, modify and cancel a car of a given type, and get priced options for all available types.
 Run `CarRentalApplication` (port 8081, users `ravi` and `priya` seeded), `CarRentalDemo` for a walkthrough of every API,
-or `mvn test` (34 tests). Try the API with the curl commands in [Try it](#try-it).
+or `mvn test` (36 tests). Try the API with the curl commands in [Try it](#try-it).
 
 ## How to run
 
@@ -29,7 +29,7 @@ options → reserve → get → modify → cancel, then the error cases.
 - **Postman:** Import → Raw text → paste one command (each is on a single line) → Send.
   For GET you can also just paste the URL into a new request.
 
-**4. Run the tests:** `mvn test` (34 tests: pricing, reserve with concurrency and idempotency, modify / cancel / options).
+**4. Run the tests:** `mvn test` (36 tests: pricing, reserve with concurrency and idempotency, modify / cancel / options).
 In IntelliJ: right-click `src/test/java` → Run 'All Tests'.
 
 **5. Without starting the server** (plain Java, no Spring):
@@ -44,6 +44,27 @@ In IntelliJ: right-click `src/test/java` → Run 'All Tests'.
 - Seeded on start: users `ravi` and `priya`, the fleet and all rates. No bookings.
 - To stop the app: the red ■ in IntelliJ, or Ctrl+C in the terminal.
 
+## Frontend (React)
+
+A small React app in `frontend/` (Vite, plain `fetch`, no extra libraries) that uses the REST API:
+get options → reserve → modify / cancel, and a table of all bookings at the bottom that updates by itself
+(after every action and every 5 seconds).
+
+**Prerequisite:** Node.js 18+ (`brew install node` on macOS; check with `node -v`).
+
+1. Start the backend first (see "How to run"); it must be on port 8081.
+2. In a second terminal:
+   ```bash
+   cd frontend
+   npm install      # first time only
+   npm run dev
+   ```
+3. Open http://localhost:5173
+
+The Vite dev server forwards `/api` to `http://localhost:8081`, so no CORS configuration is needed.
+All pricing, availability and validation happen in the backend; the UI shows the result or the error message
+(`detail` and `code` from the API).
+
 ## Public API (`CarRentalService`)
 
 | Method | REST | What it does |
@@ -52,6 +73,7 @@ In IntelliJ: right-click `src/test/java` → Run 'All Tests'.
 | `modify(bookingId, type, from, to, dailyMileage)` | `PUT /api/carrental/v1/bookings/{id}` | re-validate, re-price, re-check availability (ignoring itself), update |
 | `cancel(bookingId)` | `DELETE /api/carrental/v1/bookings/{id}` | status -> CANCELLED (kept for history); a second cancel is a no-op |
 | `getOptions(userId, from, to, dailyMileage)` | `GET /api/carrental/v1/rental-options?userId=&fromDate=&toDate=&dailyMileage=` | available types with their price for this user, cheapest first |
+| `getBookings(userId)` | `GET /api/carrental/v1/bookings` (optional `?userId=`) | all bookings with current status, newest first (used by the UI's bookings table) |
 
 Errors return HTTP 400 / 404 / 405 / 409 / 422 / 500 with a machine-readable `code` (`ErrorCode`), e.g.
 `{"status":409,"code":"VEHICLE_UNAVAILABLE","detail":"No VAN available ..."}`. Responses are DTOs
@@ -184,6 +206,11 @@ curl -X POST "http://localhost:8081/api/carrental/v1/bookings" -H "Content-Type:
 **400 `INVALID_REQUEST`**: missing `Idempotency-Key` header
 ```bash
 curl -X POST "http://localhost:8081/api/carrental/v1/bookings" -H "Content-Type: application/json" -d "{\"userId\":\"ravi\",\"vehicleType\":\"SUV\",\"fromDate\":\"2027-03-01\",\"toDate\":\"2027-03-02\",\"dailyMileage\":0}"
+```
+
+**List all bookings** (newest first; add `?userId=priya` to filter)
+```bash
+curl "http://localhost:8081/api/carrental/v1/bookings"
 ```
 
 **404 `USER_NOT_FOUND`** and **404 `BOOKING_NOT_FOUND`**

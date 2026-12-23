@@ -11,4 +11,7 @@ public interface BookingRepository {
     Optional<Booking> findById(String bookingId);
 
     List<Booking> findActiveByVehicleType(VehicleType vehicleType);
+
+    /** All bookings, newest first. */
+    List<Booking> findAll();
 }

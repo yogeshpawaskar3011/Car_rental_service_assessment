@@ -13,7 +13,7 @@ import java.time.LocalDate;
  * modification can be re-priced, and the amount is kept so the customer pays what they were quoted, even if
  * rates change.
  */
-public class Booking {
+public class Booking extends BaseModel {
     private final String id;
     private final String userId;
     private VehicleType vehicleType;
@@ -43,6 +43,7 @@ public class Booking {
         this.toDate = toDate;
         this.dailyMileage = dailyMileage;
         this.totalAmount = totalAmount;
+        touch();
     }
 
     /** Half-open ranges [fromDate, toDate): a car returned on the 6th can be picked up again on the 6th. */
@@ -50,9 +51,12 @@ public class Booking {
         return fromDate.isBefore(to) && from.isBefore(toDate);
     }
 
-    /** Cancelling twice is fine (a retried request): the second call changes nothing. */
+    /** Cancelling twice is fine (a retried request): the second call changes nothing, not even updatedAt. */
     public synchronized void cancel() {
-        status = BookingStatus.CANCELLED;
+        if (status != BookingStatus.CANCELLED) {
+            status = BookingStatus.CANCELLED;
+            touch();
+        }
     }
 
     @JsonIgnore   // derived from status; keep it out of the API response

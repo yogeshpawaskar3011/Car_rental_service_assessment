@@ -73,6 +73,14 @@ public class BookingController {
         return booking;
     }
 
+    // GET /api/carrental/v1/bookings  or  /bookings?userId=ravi   (newest first)
+    @GetMapping("/bookings")
+    public List<BookingResponse> list(@RequestParam(required = false) String userId) {
+        List<BookingResponse> result = service.getBookings(userId).stream().map(BookingResponse::from).toList();
+        log.debug("GET bookings{}: {} booking(s)", userId == null ? "" : "?userId=" + userId, result.size());   // debug: the UI polls it
+        return result;
+    }
+
     @GetMapping("/bookings/{bookingId}")
     public BookingResponse get(@PathVariable String bookingId) {
         log.info("GET bookings/{}", bookingId);

@@ -194,6 +194,13 @@ public class CarRentalService {
         return findBooking(bookingId);
     }
 
+    /** All bookings, newest first; only one user's when userId is given. */
+    public List<Booking> getBookings(String userId) {
+        return bookings.findAll().stream()
+            .filter(booking -> userId == null || userId.isBlank() || booking.getUserId().equals(userId))
+            .toList();
+    }
+
     /**
      * Reserve and modify call this holding the vehicle type's lock, so the answer can't go stale before it's used.
      * ignoreBookingId: the booking being modified must not block its own new dates.

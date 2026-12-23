@@ -22,12 +22,16 @@ import com.carrental.service.CarRentalService;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.time.Instant;
+
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /** Fleet: SEDAN 3, SUV 2, VAN 1, PICKUP_TRUCK 1. Today is 1 Feb 2027. */
@@ -146,6 +150,40 @@ class ModifyCancelOptionsTest {
             () -> service.modify(booking.getId(), VehicleType.SEDAN, today.plusDays(1), today.plusDays(4), 0));
         assertEquals(ErrorCode.BOOKING_ALREADY_STARTED, modify.getCode());
         assertEquals(BookingStatus.RESERVED, booking.getStatus());
+    }
+
+    @Test
+    void auditTimestampsTrackCreationAndRealChanges() throws InterruptedException {
+        Booking booking = reserve("ravi", VehicleType.SEDAN, MARCH_1, MARCH_1.plusDays(5));
+        Instant created = booking.getCreatedAt();
+        assertNotNull(created);
+        assertEquals(created, booking.getUpdatedAt());
+
+        Thread.sleep(5);
+        service.modify(booking.getId(), VehicleType.SEDAN, MARCH_1, MARCH_1.plusDays(6), 0);
+        assertEquals(created, booking.getCreatedAt());                        // never changes
+        assertTrue(booking.getUpdatedAt().isAfter(created));
+
+        Thread.sleep(5);
+        service.cancel(booking.getId());
+        Instant cancelledAt = booking.getUpdatedAt();
+        Thread.sleep(5);
+        service.cancel(booking.getId());                                      // repeat: nothing changed
+        assertEquals(cancelledAt, booking.getUpdatedAt());
+    }
+
+    @Test
+    void listsAllBookingsNewestFirstWithOptionalUserFilter() throws InterruptedException {
+        Booking first = reserve("ravi", VehicleType.SEDAN, MARCH_1, MARCH_1.plusDays(2));
+        Thread.sleep(2);
+        Booking second = reserve("priya", VehicleType.SUV, MARCH_1, MARCH_1.plusDays(2));
+        Thread.sleep(2);
+        Booking third = reserve("ravi", VehicleType.VAN, MARCH_1, MARCH_1.plusDays(2));
+        service.cancel(first.getId());
+
+        assertEquals(List.of(third, second, first), service.getBookings(null));
+        assertEquals(List.of(third, first), service.getBookings("ravi"));
+        assertEquals(BookingStatus.CANCELLED, service.getBookings("ravi").get(1).getStatus());   // current status
     }
 
     // ---------------- get options ----------------
